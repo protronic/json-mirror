@@ -1,0 +1,49 @@
+name: AI Coding Agent
+
+# Ruft den zentralen Agenten aus protronic/ai-agent auf. Modelle, Limits, Labels und der Ablauf
+# stehen dort und gelten ohne Aenderung an dieser Datei; hier steht nur das Setup dieses Repos.
+# Start: Label ai:claude, ai:claude-opus, ai:mistral, ai:mistral-glm oder ai:mistral-ds am Issue,
+#        Kommentar mit @claude, @claude-opus, @mistral, @mistral-glm oder @mistral-ds im Issue oder Pull Request,
+#        oder "Run workflow" mit Issue-Nummer (ohne Nummer: nur die Labels anlegen bzw. abgleichen).
+# Grosse Auftraege: ai:plan (oder "@claude /plan") legt Sub-Issues an, ai:run arbeitet sie nacheinander ab.
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "Issue- oder PR-Nummer (leer = nur Labels anlegen bzw. abgleichen)"
+        type: string
+        default: ""
+      variant:
+        description: "Variante: claude, claude-opus, mistral, mistral-glm oder mistral-ds"
+        type: string
+        default: "claude"
+
+jobs:
+  agent:
+    uses: protronic/ai-agent/.github/workflows/ai-agent.yml@main
+    secrets: inherit
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write          # ai:run: startet die naechste Teilaufgabe ("Run workflow")
+    with:
+      issue-number: ${{ inputs.issue }}
+      variant: ${{ inputs.variant }}
+      # --- Setup dieses Repos ---
+      fetch-depth: 1            # 0, wenn der Build Git-Tags braucht (git describe)
+      node-version: ""          # z. B. "22"
+      dotnet-version: ""        # z. B. "8.0.x"
+      setup: |
+        # Quarkus 1.4 (Maven-Wrapper): Java 11 des Runners statt des Standard-JDK,
+        # auch fuer die folgenden Schritte (Agent baut mit ./mvnw).
+        test -d "$JAVA_HOME_11_X64"
+        echo "JAVA_HOME=$JAVA_HOME_11_X64" >> "$GITHUB_ENV"
+        echo "$JAVA_HOME_11_X64/bin" >> "$GITHUB_PATH"
+        export JAVA_HOME="$JAVA_HOME_11_X64" PATH="$JAVA_HOME_11_X64/bin:$PATH"
+        # Abhaengigkeiten vorab laden und einmal bauen
+        ./mvnw -B -q -DskipTests package
